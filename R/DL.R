@@ -47,13 +47,13 @@ DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig
   if(pinE !='P' & pinE!='PI') stop('Invalid pinE')
 
   mfile <- paste(model.path, cancer.type, sep = '/')
+  if(!dir.exists(mfile) & !cancer.type %in% known.types){
+    cancer.type <- oncoTree(onco = cancer.type)
+    if(!cancer.type %in% known.types)
+      stop(paste0(cancer.type,' not among known types'))
+    mfile <- paste(model.path, cancer.type, sep = '/')
+  }
   if(!dir.exists(mfile)){ # need to download from github
-    cat('Model for ', cancer.type, ' cannot be found in model.path.\n')
-    if(!cancer.type %in% known.types){  # Convert Oncotree code into cancer.type
-      cancer.type <- oncoTree(onco = cancer.type)
-      if(!cancer.type %in% known.types) 
-        stop(paste0(cancer.type,' not among known types'))
-    }
     if(verbose) cat('Downloading model for ', cancer.type, '...\n')
      if(!dir.exists(model.path)) dir.create(model.path)
      if(!dir.exists(mfile)) dir.create(mfile)
