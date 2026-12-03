@@ -1,10 +1,10 @@
 Package: DeepSig
 Type: Package
 Title: Deep Learning-Based Mutational Signature Inference for WES and MSK-IMPACT data
-Version: 1.0.1
+Version: 1.1.0
 Author: Jun Woo
 Maintainer: Jun Woo <wooh@mskcc.org>
-Depends: R (>= 4.1.0)
+Depends: R (>= 4.5.0)
 Imports: gtools, Rcpp (>= 0.12.16), utils, argparse, data.table, RcppEigen, reticulate, clue, RColorBrewer, jsonlite, httr2
 Description: Infers mutation signature exposures from mutation catalog data using
     cancer-specific and pan-cancer reference signature lists via deep learning-trained models. 
