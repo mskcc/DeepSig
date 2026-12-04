@@ -7,14 +7,16 @@
 oncoTree(onco)
 }
 \arguments{
-\item{oncotree}{Oncotree code}
+\item{onco}{OncoTree code (case-insensitive).}
+}
+\value{
+A supported model identifier, such as \code{gct} or \code{breast}.
 }
 \description{
 Convert OncoTree Code into Cancer Type
 }
 \examples{
-data <- read.table(system.file('extdata', 'tcga-brca_catalog.txt',package='DeepSig'))
-z <- DL.call(catalog = t(data), cancer.type = 'nsclc', alpha = 0.05)
-head(z$exposure.fltrd)
+oncoTree('SEM')
+oncoTree('nsgct')
 
 }

@@ -1,9 +1,9 @@
 #' Convert OncoTree Code into Cancer Type
-#' @param oncotree Oncotree code
-#' @examples 
-#' data <- read.table(system.file('extdata', 'tcga-brca_catalog.txt',package='DeepSig'))
-#' z <- DL.call(catalog = t(data), cancer.type = 'nsclc', alpha = 0.05)
-#' head(z$exposure.fltrd)
+#' @param onco OncoTree code (case-insensitive).
+#' @return A supported model identifier, such as \code{gct} or \code{breast}.
+#' @examples
+#' oncoTree('SEM')
+#' oncoTree('nsgct')
 #' 
 #' @export
 oncoTree <- function(onco){
@@ -17,7 +17,7 @@ oncoTree <- function(onco){
     'Soft Tissue' = 'pancancer',
     'Ovary/Fallopian Tube' = 'ovary',
     'Breast' = 'breast',
-    'Bowel' = 'colorectal',
+    'Bowel' = 'colorect',
     'Kidney' = 'kidney',
     'Lung' = 'nsclc',
     'Cervix' = 'pancancer',
@@ -31,12 +31,12 @@ oncoTree <- function(onco){
     'Pancreas' = 'pancreas',
     'Bladder/Urinary Tract' = 'bladder',
     'Peripheral Nervous System' = 'pancancer',
-    'Volva/vignia' = 'pancancer',
+    'Vulva/Vagina' = 'pancancer',
     'Testis' = 'pancancer',
     'Liver' = 'liver',
     'Other' = 'pancancer',
     'Esophagus/Stomach' = 'pancancer',
-    'Peura' = 'pancancer',
+    'Pleura' = 'pancancer',
     'Thymus' = 'pancancer',
     'Ampulla of Vater' = 'pancancer',
     'Prostate' = 'prostate',
@@ -44,21 +44,19 @@ oncoTree <- function(onco){
   
   codes <- system.file('extdata', 'oncotree.json', package = 'DeepSig')
   x <- jsonlite::fromJSON(codes)
-  tissue <- unique(x$tissue)
-  tissue <- tissue[!is.na(tissue)]
-  if(!onco %in% x$code) stop(paste0(onco, ' not in Oncotree codes'))
-  
-  if(onco %in% c('BGCT','BMGCT','EGCT','OGCT','OMGCT','NSGCT','GCTSTM','MGCT',
-                 'VGCT','VMGCT'))
-  flag <- x$code==onco
-  model <- x$tissue[flag]
-  
-  if(x$parent[flag] %in% c('BGCT','OGCT','NSGCT','VGCT') | onco == 'EGCT'){
-    model <- 'germ_cell'
+  onco <- toupper(onco)
+  flag <- match(onco, x$code)
+  if(is.na(flag)) stop(paste0(onco, ' not in Oncotree codes'))
+  model <- unname(tissue.map[x$tissue[flag]])
+
+  germ.cell <- c('BGCT', 'OGCT', 'NSGCT', 'VGCT', 'EGCT', 'SEM')
+  if(onco %in% germ.cell | x$parent[flag] %in% germ.cell){
+    model <- 'gct'
   } else if(onco == 'CSCLC'){
     model <- 'sclc'
   }
   
+  if(is.na(model)) stop(paste0('No model mapping for OncoTree code ', onco))
   return(model)
   
 }

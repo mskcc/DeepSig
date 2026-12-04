@@ -64,6 +64,9 @@ Input argument `cancer.type` will be checked against the second column above. If
 thought of as an [oncoTree](https://oncotree.mskcc.org/) code, and an attempt will be made to match it to `cancer.type`
 using [oncoTree()](https://github.com/mskcc/DeepSig/blob/main/R/oncotree.R). This matching of oncotree code to `cancer.type`
 is mostly based on the top-level `tissue` name of oncotree hierarchy, except for germ cell tumor and `sclc`.
+OncoTree codes are case-insensitive. For example, `SEM`, `nsgct` and `MGCT`
+select the `gct` model and share its `model.path/gct` cache. An existing custom
+model directory retains precedence over OncoTree resolution.
 If `cancer.type` does not match an oncotree code, it will be thought of as a custom model (see below).
 The argument `platform` is either `impact` (default) or `wes`, with the latter based on MSK-WES cohort.
 
@@ -87,6 +90,16 @@ This scheme also ensures that a second call for the same `cancer.type` will use 
 internet access will require pre-downloaded models whose path is provided as `model.path`.
 The corresponding WES model files are fetched from 
 [inst/extdata/dlsig/wes/v1.0/breast](https://github.com/mskcc/DeepSig/tree/main/inst/extdata/dlsig/wes/v1.0/breast).
+
+### Regression tests
+
+Run `testthat::test_local()` from the source checkout for model-resolution tests.
+These use synthetic catalogs and mock Python inference and model downloads.
+To also compare real TensorFlow inference for `gct`, `SEM`, `nsgct` and `MGCT`,
+install the Python dependencies described below, set `DEEPSIG_TEST_INFERENCE=true`
+and set `DEEPSIG_TEST_MODEL_PATH` to the absolute path of
+`inst/extdata/dlsig/v1.0` in the checkout. This integration test uses the existing
+pre-trained models and requires no patient data or model downloads.
 
 As an example, the following script will generate outputs for the TCGA-OV samples using `ovary` pre-trained model:
 
