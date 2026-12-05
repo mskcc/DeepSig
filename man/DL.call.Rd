@@ -31,7 +31,7 @@ model corresponding to `cancer.type` and will query github API to download}
 
 \item{progress.bar}{Progress bar}
 
-\item{min.M}{Minimum no. of mutations}
+\item{min.M}{Minimum no. of mutations. Samples below this threshold retain their IDs and mutation counts with \code{NA} signature results. If none qualify, return these unassessable results without Python inference.}
 
 \item{min.attr}{Mininum attribution}
 

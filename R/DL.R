@@ -7,7 +7,9 @@
 #'          download
 #' @param platform Types of sequencing data mutation catalog derives from; 
 #'        \code{c('impact', 'wes')}
-#' @param min.M Minimum no. of mutations
+#' @param min.M Minimum no. of mutations. Samples below this threshold retain their
+#'          IDs and mutation counts with \code{NA} signature results. If none qualify,
+#'          return these unassessable results without Python inference.
 #' @param min.attr Mininum attribution
 #' @param npv Threshold parameters in terms of negative predictive value
 #' @param pinE Ternary call types to include in exposure inference; either
@@ -29,9 +31,6 @@ DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig
                     ...){
   
 #  Sys.setenv(TF_USE_LEGACY_KERAS = 1)
-  tf <- reticulate::import('tensorflow')
-  pd <- reticulate::import('pandas')
-  np <- reticulate::import('numpy')
   
   if(is.character(catalog))
     catalog <- read.table(catalog, header=TRUE, sep='\t', check.names = F)
@@ -63,7 +62,11 @@ DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig
   
   x0 <- catalog
   sid0 <- rownames(catalog)
-  M0 <- rowSums(catalog)
+  if(is.null(sid0)) {
+    sid0 <- as.character(seq_len(NROW(catalog)))
+    rownames(catalog) <- sid0
+  }
+  M0 <- setNames(rowSums(catalog), sid0)
 
   sid.bad <- sid0[M0 < min.M]
   sid <- sid0[M0 >= min.M]
@@ -85,6 +88,24 @@ DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig
   
   S <- colnames(refsig)
   nsig <- length(S)
+
+  if(nsamp == 0L) {
+    unassessed <- function(value) {
+      calls <- matrix(value, nrow = length(sid0), ncol = nsig,
+                      dimnames = list(sid0, S))
+      data.frame(sid = sid0, M = unname(M0), calls, row.names = sid0,
+                 check.names = FALSE)
+    }
+    if(verbose > 0) cat('No samples meet min.M; signature results are NA.\n')
+    return(list(score = unassessed(NA_real_),
+                ternary.call = unassessed(NA_character_),
+                exposure = unassessed(NA_real_),
+                ref.sig = refsig, threshold = thr))
+  }
+
+  tf <- reticulate::import('tensorflow')
+  pd <- reticulate::import('pandas')
+  np <- reticulate::import('numpy')
   
   tcall <- matrix('N', nrow = nsamp, ncol = nsig)  # ternary calls
   rownames(tcall) <- sid
