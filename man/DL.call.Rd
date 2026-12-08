@@ -8,6 +8,7 @@ DL.call(
   catalog,
   cancer.type = "pancancer",
   model.path = "./.DeepSig",
+  platform = "impact",
   mode = "catalog",
   verbose = 1,
   progress.bar = TRUE,
@@ -15,6 +16,8 @@ DL.call(
   min.attr = 1,
   npv = TRUE,
   pinE = "PI",
+  version = "v1.0",
+  model.dir = NULL,
   ...
 )
 }
@@ -24,8 +27,13 @@ in columns}
 
 \item{cancer.type}{Cancer type}
 
-\item{model.path}{Directory path for trained models, If `NA`, defaults to
-model corresponding to `cancer.type` and will query github API to download}
+\item{model.path}{Root directory for managed model caches, separated by platform,
+version and cancer type. If \code{NA}, use a temporary cache.}
+
+\item{platform}{Types of sequencing data mutation catalog derives from;
+\code{c('impact', 'wes')}}
+
+\item{mode}{Input mode, normally \code{catalog}.}
 
 \item{verbose}{Verbosity level}
 
@@ -39,6 +47,11 @@ model corresponding to `cancer.type` and will query github API to download}
 
 \item{pinE}{Ternary call types to include in exposure inference; either
 \code{'P'} or \code{'PI'}.}
+
+\item{version}{Model version directory on the model server.}
+
+\item{model.dir}{Explicit directory containing a custom or pre-downloaded model.
+Unlabelled directories are used only when explicitly selected here.}
 
 \item{...}{Other parameters to `modelFetch`}
 }

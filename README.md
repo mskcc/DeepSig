@@ -74,8 +74,8 @@ thought of as an [oncoTree](https://oncotree.mskcc.org/) code, and an attempt wi
 using [oncoTree()](https://github.com/mskcc/DeepSig/blob/main/R/oncotree.R). This matching of oncotree code to `cancer.type`
 is mostly based on the top-level `tissue` name of oncotree hierarchy, except for germ cell tumor and `sclc`.
 OncoTree codes are case-insensitive. For example, `SEM`, `nsgct` and `MGCT`
-select the `gct` model and share its `model.path/gct` cache. An existing custom
-model directory retains precedence over OncoTree resolution.
+select the `gct` model and share its managed cache for the requested platform
+and version. Select a custom model explicitly with `model.dir`.
 If `cancer.type` does not match an oncotree code, it will be thought of as a custom model (see below).
 The argument `platform` is either `impact` (default) or `wes`, with the latter based on MSK-WES cohort.
 
@@ -89,14 +89,33 @@ To reduce the size of package, default models are not included in the package. T
 is the path where trained models can be found: directory containing SBS* subdirectories, similar
 to those in [inst/extdata/dlsig/v1.0/breast](https://github.com/mskcc/DeepSig/tree/main/inst/extdata/dlsig/v1.0/breast),
 and other associated files (`refsig.txt` and `threshold_cut.txt`) will be looked for in
-`model.path/[cancer.type]` subdirectory. 
+`model.path/[platform]/[version]/[cancer.type]` subdirectory (for example,
+`.DeepSig/wes/v1.0/gct`). IMPACT and WES downloads have separate caches.
 The table of reference signatures (`refsig.txt`) in a model can be looked up from pre-trained model directories (e.g., for breast cancer,
 see [inst/extdata/dlsig/v1.0/breast](https://github.com/mskcc/DeepSig/tree/main/inst/extdata/dlsig/v1.0/breast)).
 If this main subdirectory does not exist, an attempt will be made to 
 download these files to the directory via queries to [GitHub REST API](https://docs.github.com/en/rest?api=&apiVersion=2022-11-28) with 
 [modelFetch()](https://github.com/mskcc/DeepSig/blob/main/R/modelFetch.R).
-This scheme also ensures that a second call for the same `cancer.type` will use the previously downloaded data. Runs without
-internet access will require pre-downloaded models whose path is provided as `model.path`.
+Each managed cache records its platform, version, cancer type, source URL/path
+and model-file checksums in `.deepsig-model.json`. Reuse checks this metadata
+and the files. A changed source or damaged cache produces an actionable error.
+Downloads are staged and published after completion, so an interrupted download
+can be retried without reusing partial files.
+
+For offline use, copy the managed cache with its metadata and retain its
+directory layout. Older `model.path/[cancer.type]` caches have no platform
+provenance and are not reused automatically. To select an existing custom or
+pre-downloaded directory explicitly, use:
+
+```r
+DL.call(catalog, platform = 'wes', model.dir = '/path/to/wes/gct')
+```
+
+For an unlabelled directory, the caller is responsible for selecting the correct
+platform's files. If the selected directory has DeepSig cache metadata, its
+platform and checksums are still checked. An explicit directory takes precedence
+over automatic model selection. Managed caches can be refreshed by removing
+the affected platform/version/model directory or choosing another `model.path`.
 The corresponding WES model files are fetched from 
 [inst/extdata/dlsig/wes/v1.0/breast](https://github.com/mskcc/DeepSig/tree/main/inst/extdata/dlsig/wes/v1.0/breast).
 
@@ -109,6 +128,10 @@ install the Python dependencies described below, set `DEEPSIG_TEST_INFERENCE=tru
 and set `DEEPSIG_TEST_MODEL_PATH` to the absolute path of
 `inst/extdata/dlsig/v1.0` in the checkout. This integration test uses the existing
 pre-trained models and requires no patient data or model downloads.
+The platform-separation test also uses the sibling
+`inst/extdata/dlsig/wes/v1.0` models; set `DEEPSIG_TEST_WES_MODEL_PATH` to override
+that location. It compares cached predictions with explicitly selected IMPACT
+and WES models using the same synthetic catalog.
 
 As an example, the following script will generate outputs for the TCGA-OV samples using `ovary` pre-trained model:
 

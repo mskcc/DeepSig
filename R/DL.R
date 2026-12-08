@@ -2,11 +2,11 @@
 #' @param catalog Matrix of mutational catalog with samples in rows and 96 trinucleotides 
 #'                in columns
 #' @param cancer.type Cancer type
-#' @param model.path Directory path for trained models, If `NA`, defaults to
-#'          model corresponding to `cancer.type` and will query github API to 
-#'          download
+#' @param model.path Root directory for managed model caches, separated by platform,
+#'          version and cancer type. If \code{NA}, use a temporary cache.
 #' @param platform Types of sequencing data mutation catalog derives from; 
 #'        \code{c('impact', 'wes')}
+#' @param mode Input mode, normally \code{catalog}.
 #' @param min.M Minimum no. of mutations. Samples below this threshold retain their
 #'          IDs and mutation counts with \code{NA} signature results. If none qualify,
 #'          return these unassessable results without Python inference.
@@ -16,6 +16,9 @@
 #'        \code{'P'} or \code{'PI'}.
 #' @param verbose Verbosity level
 #' @param progress.bar Progress bar
+#' @param version Model version directory on the model server.
+#' @param model.dir Explicit directory containing a custom or pre-downloaded model.
+#'          Unlabelled directories are used only when explicitly selected here.
 #' @param ... Other parameters to `modelFetch`
 #' @examples 
 #' data <- read.table(system.file('extdata', 'tcga-brca_catalog.txt',package='DeepSig'))
@@ -28,8 +31,10 @@ DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig
                     platform = 'impact', mode = 'catalog', 
                     verbose = 1,  progress.bar = TRUE, 
                     min.M = 1,  min.attr = 1, npv = TRUE, pinE = 'PI',
+                    version = 'v1.0', model.dir = NULL,
                     ...){
   
+  checkModelPlatform(platform)
 #  Sys.setenv(TF_USE_LEGACY_KERAS = 1)
   
   if(is.character(catalog))
@@ -45,19 +50,11 @@ DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig
   
   if(pinE !='P' & pinE!='PI') stop('Invalid pinE')
 
-  mfile <- paste(model.path, cancer.type, sep = '/')
-  if(!dir.exists(mfile) & !cancer.type %in% known.types){
-    cancer.type <- oncoTree(onco = cancer.type)
-    if(!cancer.type %in% known.types)
-      stop(paste0(cancer.type,' not among known types'))
-    mfile <- paste(model.path, cancer.type, sep = '/')
-  }
-  if(!dir.exists(mfile)){ # need to download from github
-    if(verbose) cat('Downloading model for ', cancer.type, '...\n')
-     if(!dir.exists(model.path)) dir.create(model.path)
-     if(!dir.exists(mfile)) dir.create(mfile)
-     modelFetch(cancer.type = cancer.type, platform = platform, 
-                verbose = verbose, model.path = mfile, ...)
+  if(!is.null(model.dir)) {
+    mfile <- explicitModelDirectory(model.dir, platform)
+  } else {
+    if(!cancer.type %in% known.types) cancer.type <- oncoTree(onco = cancer.type)
+    mfile <- modelCache(model.path, cancer.type, platform, version, verbose, ...)
   }
   
   x0 <- catalog
