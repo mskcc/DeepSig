@@ -39,6 +39,26 @@ test_that('changed or missing model files fail cache validation', {
                        verbose = 0, progress.bar = FALSE), 'Unverified')
 })
 
+test_that('untracked files cannot shadow verified nested model weights', {
+  root <- tempfile('shadowed models ')
+  withr::defer(unlink(root, recursive = TRUE))
+  local_mocked_bindings(modelFetch = function(model.path, ...) {
+    write_test_model(model.path)
+    dir.create(file.path(model.path, 'SBS5'))
+    file.rename(file.path(model.path, 'SBS5.keras'),
+                file.path(model.path, 'SBS5', 'SBS5.keras'))
+  })
+  directory <- modelCache(root, 'gct', 'impact', 'v1.0', verbose = 0)
+  expect_no_error(checkModelCache(directory, list(platform = 'impact')))
+  writeLines('unverified replacement weights', file.path(directory, 'SBS5.keras'))
+  loaded <- mock_python_models()
+  expect_error(DL.call(test_catalog(), cancer.type = 'gct', model.path = root,
+                       verbose = 0, progress.bar = FALSE), 'Unverified')
+  expect_length(loaded$paths, 0)
+  unlink(file.path(directory, 'SBS5.keras'))
+  expect_no_error(checkModelCache(directory, list(platform = 'impact')))
+})
+
 test_that('missing or malformed cache manifests are rejected', {
   root <- tempfile('manifest models ')
   withr::defer(unlink(root, recursive = TRUE))

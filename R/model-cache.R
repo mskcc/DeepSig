@@ -28,6 +28,11 @@ checkModelCache <- function(directory, request) {
   }, logical(1)))) invalid()
   files <- names(metadata$files)
   if(!length(files) || any(grepl('(^|/)[.][.](/|$)|^/|\\\\|:', files))) invalid()
+  # An added root-level weight can shadow a recorded nested weight in DL.call.
+  # Verify the complete file set, not just the files recorded at download time.
+  present <- list.files(directory, recursive = TRUE, all.files = TRUE, no.. = TRUE)
+  present <- setdiff(present, '.deepsig-model.json')
+  if(!setequal(files, present)) invalid()
   expected <- vapply(metadata$files, function(value) {
     if(!is.character(value) || length(value) != 1L || is.na(value)) invalid()
     value
