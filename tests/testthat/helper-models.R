@@ -14,6 +14,12 @@ test_catalog <- function() {
          dimnames = list(c('sample1', 'sample2'), paste0('context', seq_len(96))))
 }
 
+prime_test_cache <- function(root, platform = 'impact', version = 'v1.0') {
+  local_mocked_bindings(modelFetch = function(model.path, ...) write_test_model(model.path),
+                         .package = 'DeepSig')
+  modelCache(root, 'gct', platform, version, verbose = 0)
+}
+
 mock_python_models <- function(.env = parent.frame()) {
   loaded <- new.env(parent = emptyenv())
   loaded$paths <- character()
