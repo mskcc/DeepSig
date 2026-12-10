@@ -29,14 +29,7 @@ This trinucleotide matrix can be generated using the utility function [maf2cat3]
 MAF files can be generated from VCF files using [vcf2maf](https://github.com/mskcc/vcf2maf). 
 Note: the output from [maf2cat3] needs to be transposed so that rows contain samples.
 
-## Samples below the mutation-count threshold
-
-`DL.call()` retains samples below `min.M` in `score`, `ternary.call`, and
-`exposure`, with their sample IDs and mutation counts and `NA` signature values.
-If every sample is below the threshold, it returns the same five output tables
-without loading Python or running inference. A zero-row catalog returns zero-row
-sample tables. `NA` means not assessed; it is not a negative signature call.
-The selected model's reference signatures and thresholds must still be available.
+`DL.call()` will retain samples below `min.M` as `NA`.
 
 ## Main caller
 The function
@@ -162,11 +155,10 @@ File             | Content
 ---------------- | -------
 `model.pt2`      | Model exported with `torch.export` (`torch.export.save`), mapping 96 counts to one probability per signature
 `refsig.txt`     | Reference signatures; the columns must be in the order of the model outputs
-`thresholds.tsv` | Tab-separated table with columns `signature`, `threshold_precision`, `threshold_npv`
+`thresholds.tsv` | Tab-separated table with a row of thresholds per signature (see [Output](#output))
 
-Torch scores are probabilities in [0, 1]. A score above `threshold_precision` is called `P`, below
-`threshold_npv` is called `N`, and anything else is `I` (`P` takes precedence when the thresholds overlap).
-The `npv` argument does not apply, and the `threshold` element of the result is the table from `thresholds.tsv`.
+Torch scores are probabilities in [0, 1]; the calls and the `threshold` element of the result follow the
+`thresholds.tsv` format described in [Output](#output).
 Downloading, `model.path` caching, `modelRegister()` and `model.dir` work as for Keras models; the cached files are
 `model.pt2`, `refsig.txt` and `thresholds.tsv`. Models are loaded with `torch.export.load`
 by [inst/python/predict.py](https://github.com/mskcc/DeepSig/blob/main/inst/python/predict.py), so no model code
@@ -204,8 +196,14 @@ As an example, the following script will generate outputs for the TCGA-OV sample
 
 
 ### Output
-The return value is a list of 5 data frames as shown in the above example. The component **score** contains
-continuous scores for the presence of each sample-signature combination: 
+The return value is a list of 5 data frames as shown in the above example: `score`, `ternary.call`, `exposure`,
+`ref.sig` and `threshold`.
+
+#### Scores
+
+The component **score** contains
+continuous scores for the presence of each sample-signature combination (real-valued for Keras models, as below;
+probabilities in [0, 1] for torch models): 
 
 sid            | M    | SBS1    | SBS2.13  | SBS3     | SBS5    | SBS6  
 -------------- | ----:| ------: | -------: | -------: | ------: | -----:
@@ -215,6 +213,43 @@ TCGA.24.1467   | 9    | -0.09   | -1.44    | -0.50    | -0.50   | -849
 
 where the columns show the repertore of reference signatures present in the **ovary** model being used.
 The columnn labeled **M** shows the total number of mutations for each sample.
+
+#### Ternary calls
+
+The scores are clipped into discrete calls using the thresholds (see [Thresholds](#thresholds)) as shown in `ternary.call`:
+
+sid            | M    | SBS1    | SBS2.13  | SBS3
+-------------- | -----| ------- | -------- | -----------
+TCGA.61.2092   | 141  | P       | P        | P
+TCGA.36.2540   | 10   | P       | I        | P
+TCGA.24.1467   | 9    | I       | N        | I
+
+There are three types of calls:
+- `P` (positive): signature is present with minimum precision of 0.9
+- `N` (negative): signature is not present with minimum NPV of 0.9
+- `I` (indeterminate): signature is neither present with minimum precision of 0.9 nor absent with mininum NPV of 0.9
+
+#### Exposures
+
+The component `exposure` is a data frame of exposure proportions for all signatures with either `P` or `I` calls:
+
+sid            | M    | SBS1    | SBS2.13  | SBS3
+-------------- | -----| ------- | -------- | -----------
+TCGA.61.2092   | 141  | 0.18    | 0.05     | 0.18
+TCGA.36.2540   | 10   | 0.82    | 0        | 0.17
+TCGA.24.1467   | 9    | 0.52    | 0        | 0
+
+These proportions are obtained by fitting the subset of signatures with `P` or `I` calls to each catalog using
+[extractSig](https://github.com/mskcc/DeepSig/blob/main/R/extract.R), which uses
+maximum likelihood estimation.
+Additionally, any proportions that lead
+to attribution (proportion times `M`) less than `min.attr` parameter to `DL.call` (default 1) are set to zero.
+
+#### Thresholds
+
+The component **threshold** holds the cut-offs applied to the scores. Its format depends on the backend.
+
+##### Keras models
 
 The threshold values accessbile with **threshold** are input data containing two threshold scores for minimum
 estimated precision and minimum negative predictive value (NPV), both of 0.9 for most cases, shown in column
@@ -230,37 +265,33 @@ SBS3     | precision  | 0.9       | 0.92      | 0.90      | 0.85   | 0.62   | ml
 SBS3     | npv        | 0.9       | -1.24     | 0.77      | 1.00   | 0.90   | mlp
 
 The columns **precision**, **recall**, and **npv** show the values attained at the thresholds.
-For torch models (see above), scores are probabilities and **threshold** has the columns `signature`,
-`threshold_precision` and `threshold_npv` instead.
 The column **engine** is informational only: either `mlp` or `cnn`, the flavor of DL engines that was used
 for optimal performance in training. 
 
-These threshold values are used to clip signature scores into discrete calls as shown in `ternary.call`:
+##### Torch models (`thresholds.tsv`)
 
-sid            | M    | SBS1    | SBS2.13  | SBS3
--------------- | -----| ------- | -------- | -----------
-TCGA.61.2092   | 141  | P       | P        | P
-TCGA.36.2540   | 10   | P       | I        | P
-TCGA.24.1467   | 9    | I       | N        | I
+Unlike the long format of Keras models (two rows per signature, one per measure), **threshold** for a torch model
+has one row per signature, as in the tab-separated file `thresholds.tsv` in the model directory, for example:
 
-There are three types of calls:
-- `P` (positive): signature is present with minimum precision of 0.9
-- `N` (negative): signature is not present with minimum NPV of 0.9
-- `I` (indeterminate): signature is neither present with minimum precision of 0.9 nor absent with mininum NPV of 0.9
+signature | threshold_precision | threshold_npv | min_precision | min_npv | achieved_precision | recall | achieved_npv | specificity
+--------- | ------------------: | ------------: | ------------: | ------: | -----------------: | -----: | -----------: | ----------:
+SBS1      | 0.654               | 0.223         | 0.9           | 0.9     | 0.900              | 0.679  | 0.929        | 0.000
+SBS2.13   | 0.527               | 0.292         | 0.9           | 0.9     | 0.901              | 0.769  | 0.900        | 0.693
+SBS4      | 0.864               | 1.000         | 0.9           | 0.9     | 0.901              | 0.944  | 0.999        | 1.000
 
-The component `exposure` is a data frame of exposure proportions for all signatures with either `P` or `I` calls:
+- `signature` (required): signature name; the values must be the column names of `refsig.txt`, in the same order.
+- `threshold_precision` (required): scores above it are called `P`; chosen so that precision is at least `min_precision`.
+- `threshold_npv` (required): scores below it are called `N`; chosen so that NPV is at least `min_npv`.
+  A value of 1 means that no sample can be called `N` for that signature.
+- Other columns (the targets `min_precision` and `min_npv`, the values attained, counts, prevalence, recall,
+  specificity, ...) are informational and may be omitted or extended; only the three columns above are used.
 
-sid            | M    | SBS1    | SBS2.13  | SBS3
--------------- | -----| ------- | -------- | -----------
-TCGA.61.2092   | 141  | 0.18    | 0.05     | 0.18
-TCGA.36.2540   | 10   | 0.82    | 0        | 0.17
-TCGA.24.1467   | 9    | 0.52    | 0        | 0
+Torch scores above `threshold_precision` are called `P`, scores below `threshold_npv` are called `N`, and anything else
+is `I` (`P` takes precedence if the thresholds overlap). The `npv` argument of `DL.call()` does not apply.
+A signature with no (or more than one) row in the file is called `I` for every sample with a warning.
+`DL.call()` and `modelRegister()` check that `refsig.txt` has 96 rows and the same signatures as `thresholds.tsv`.
 
-These proportions are obtained by fitting the subset of signatures with `P` or `I` calls to each catalog using
-[extractSig](https://github.com/mskcc/DeepSig/blob/main/R/extract.R), which uses
-maximum likelihood estimation.
-Additionally, any proportions that lead
-to attribution (proportion times `M`) less than `min.attr` parameter to `DL.call` (default 1) are set to zero.
+#### Reference signatures
 
 The `ref.sig` is informational only since it has been used in training the model and refitting:
 
