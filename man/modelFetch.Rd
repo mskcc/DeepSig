@@ -7,10 +7,13 @@
 modelFetch(
   url = "https://api.github.com",
   path = "/repos/mskcc/DeepSig/contents/inst/extdata/dlsig/",
-  version = "v0.99",
+  version = "v1.0",
   cancer.type = "breast",
+  platform = "impact",
   verbose = TRUE,
-  model.path
+  model.path,
+  ref = "main",
+  raw.url = "https://raw.githubusercontent.com"
 )
 }
 \arguments{
@@ -22,17 +25,22 @@ modelFetch(
 
 \item{cancer.type}{Cancer type}
 
-\item{verbose}{Verbosity level}
+\item{platform}{Types of sequencing data; \code{c('impact', 'wes')}}
+
+\item{verbose}{Print progress messages}
 
 \item{model.path}{Model path where downloaded data are to be placed 
 dir <- modelFetch()
 print(dir)}
 
-\item{min.M}{Minimum no. of mutations}
+\item{ref}{Git branch or tag of the repository to download from}
 
-\item{min.attr}{Mininum attribution}
+\item{raw.url}{Base url for raw file downloads}
 }
 \description{
-Use REST API of the github and download pre-trained models onto the 
-local machine
+Download pre-trained models onto the local machine. The file listing is
+obtained with a single GitHub API request and the files themselves are
+downloaded from \code{raw.githubusercontent.com}, which is not subject to the
+API rate limit. If the environment variable \code{GITHUB_PAT} or
+\code{GITHUB_TOKEN} is set, it is used to authenticate the listing request.
 }

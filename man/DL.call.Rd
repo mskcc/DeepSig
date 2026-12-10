@@ -30,7 +30,7 @@ in columns}
 \item{model.path}{Root directory for managed model caches, separated by platform,
 version and cancer type. If \code{NA}, use a temporary cache.}
 
-\item{platform}{Types of sequencing data mutation catalog derives from;
+\item{platform}{Types of sequencing data mutation catalog derives from; 
 \code{c('impact', 'wes')}}
 
 \item{mode}{Input mode, normally \code{catalog}.}
@@ -61,6 +61,6 @@ Use DL-trained Model to Make Signature Calls
 \examples{
 data <- read.table(system.file('extdata', 'tcga-brca_catalog.txt',package='DeepSig'))
 z <- DL.call(catalog = t(data), cancer.type = 'breast')
-head(z$exposure.fltrd)
+head(z$exposure)
 
 }
