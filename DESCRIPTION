@@ -1,7 +1,7 @@
 Package: DeepSig
 Type: Package
 Title: Deep Learning-Based Mutational Signature Inference for WES and MSK-IMPACT data
-Version: 1.1.0
+Version: 1.2.0
 Author: Jun Woo
 Maintainer: Jun Woo <wooh@mskcc.org>
 Depends: R (>= 4.1.0)
@@ -16,6 +16,8 @@ Encoding: UTF-8
 LazyData: true
 NeedsCompilation: yes
 Suggests: knitr, rmarkdown, testthat (>= 3.2.0), withr
+SystemRequirements: GNU Scientific Library (GSL); Python with numpy and pandas, and
+    tensorflow (backend = 'keras') or torch (backend = 'torch')
 Config/testthat/edition: 3
 VignetteBuilder: knitr
 Config/roxygen2/version: 8.1.1

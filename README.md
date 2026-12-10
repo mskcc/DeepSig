@@ -42,7 +42,7 @@ The selected model's reference signatures and thresholds must still be available
 The function
 
     DL.call(catalog, cancer.type = 'pancancer', model.path = './.DeepSig', platform = 'impact', 
-            min.attr = 1, ...)
+            backend = 'keras', min.attr = 1, ...)
 
 will find the pre-trained model corresponding to `cancer.type` and perform signature fitting and filtering.
 The `cancer.type` argument is used to choose among pre-trained models:
@@ -87,15 +87,20 @@ that detection precision and recall are generally lower than cancer type-specifi
 
 To reduce the size of package, default models are not included in the package. The `model.path` argument (by default `./.DeepSig`)
 is the path where trained models can be found: directory containing SBS* subdirectories, similar
-to those in [inst/extdata/dlsig/v1.0/breast](https://github.com/mskcc/DeepSig/tree/main/inst/extdata/dlsig/v1.0/breast),
-and other associated files (`refsig.txt` and `threshold_cut.txt`) will be looked for in
+to those in [inst/extdata/dlsig/impact/v1.0/breast](https://github.com/mskcc/DeepSig/tree/main/inst/extdata/dlsig/impact/v1.0/breast),
+and other associated files (`refsig.txt` and `threshold_npv.txt`) will be looked for in
 `model.path/[platform]/[version]/[cancer.type]` subdirectory (for example,
 `.DeepSig/wes/v1.0/gct`). IMPACT and WES downloads have separate caches.
 The table of reference signatures (`refsig.txt`) in a model can be looked up from pre-trained model directories (e.g., for breast cancer,
-see [inst/extdata/dlsig/v1.0/breast](https://github.com/mskcc/DeepSig/tree/main/inst/extdata/dlsig/v1.0/breast)).
+see [inst/extdata/dlsig/impact/v1.0/breast](https://github.com/mskcc/DeepSig/tree/main/inst/extdata/dlsig/impact/v1.0/breast)).
 If this main subdirectory does not exist, an attempt will be made to 
-download these files to the directory via queries to [GitHub REST API](https://docs.github.com/en/rest?api=&apiVersion=2022-11-28) with 
+download these files to the directory with
 [modelFetch()](https://github.com/mskcc/DeepSig/blob/main/R/modelFetch.R).
+It lists the model's files with a single [GitHub REST API](https://docs.github.com/en/rest?api=&apiVersion=2022-11-28)
+request and downloads them from `raw.githubusercontent.com`, which is not subject to the API rate limit.
+Unauthenticated API requests are limited to 60 per hour per IP address, which shared networks can exhaust;
+a rate-limit failure reports when it resets. Setting the environment variable `GITHUB_PAT` or `GITHUB_TOKEN`
+to a GitHub token authenticates the request and raises the limit.
 Each managed cache records its platform, version, cancer type, source URL/path
 and model-file checksums in `.deepsig-model.json`. Reuse checks this metadata
 and the files. A changed source or damaged cache produces an actionable error.
@@ -119,18 +124,74 @@ the affected platform/version/model directory or choosing another `model.path`.
 The corresponding WES model files are fetched from 
 [inst/extdata/dlsig/wes/v1.0/breast](https://github.com/mskcc/DeepSig/tree/main/inst/extdata/dlsig/wes/v1.0/breast).
 
+### Using models placed manually under `model.path`
+
+A directory under `model.path` is only used if it carries the checksum record described above, which
+downloads write automatically. For files you placed there yourself (for example, a clone of the model
+directories), label them once with `modelRegister()` after checking that the files are the intended ones:
+
+```r
+modelRegister('breast', model.path = '/path/to/models', platform = 'impact', version = 'v1.0')
+DL.call(catalog, cancer.type = 'breast', model.path = '/path/to/models')
+```
+
+or from a shell:
+
+```shell
+$ Rscript -e 'library(DeepSig); modelRegister("breast", model.path = "/path/to/models")'
+```
+
+Later changes to the files are detected. Use `overwrite = TRUE` to register again after changing them
+(adding hidden files such as `.DS_Store` counts as a change). To use a directory without registering it,
+pass it as `model.dir`.
+
+### Torch models
+
+Models trained with PyTorch (MLP architecture) can be used with `backend = 'torch'` (currently only for `impact`):
+
+```r
+z <- DL.call(catalog, cancer.type = 'breast', backend = 'torch',
+             model.path = '/path/to/inst/extdata/dlsig_torch')
+```
+
+A torch model directory, `model.path/[platform]/[version]/[cancer.type]`, such as
+[inst/extdata/dlsig_torch/impact/v1.0/breast](https://github.com/mskcc/DeepSig/tree/main/inst/extdata/dlsig_torch/impact/v1.0/breast),
+has one multi-output model for all signatures instead of one file per signature:
+
+File             | Content
+---------------- | -------
+`model.pt2`      | Model exported with `torch.export` (`torch.export.save`), mapping 96 counts to one probability per signature
+`refsig.txt`     | Reference signatures; the columns must be in the order of the model outputs
+`thresholds.tsv` | Tab-separated table with columns `signature`, `threshold_precision`, `threshold_npv`
+
+Torch scores are probabilities in [0, 1]. A score above `threshold_precision` is called `P`, below
+`threshold_npv` is called `N`, and anything else is `I` (`P` takes precedence when the thresholds overlap).
+The `npv` argument does not apply, and the `threshold` element of the result is the table from `thresholds.tsv`.
+Downloading, `model.path` caching, `modelRegister()` and `model.dir` work as for Keras models; the cached files are
+`model.pt2`, `refsig.txt` and `thresholds.tsv`. Models are loaded with `torch.export.load`
+by [inst/python/predict.py](https://github.com/mskcc/DeepSig/blob/main/inst/python/predict.py), so no model code
+or pickled checkpoint is executed.
+
+Notes:
+- Use a separate `model.path` for each backend (a directory registered or cached for one backend is rejected by the other).
+- TensorFlow and torch cannot be loaded in the same Python process (it can crash), so use one backend per R session.
+  `DL.call` stops with an error if the other framework is already loaded.
+- On macOS, torch cannot share an R session with `data.table` (including MAF input through `data.table::fread`);
+  `DL.call` stops with an error if `data.table` is loaded.
+
 ### Regression tests
 
 Run `testthat::test_local()` from the source checkout for model-resolution tests.
 These use synthetic catalogs and mock Python inference and model downloads.
+The torch backend tests also mock Python inference.
 To also compare real TensorFlow inference for `gct`, `SEM`, `nsgct` and `MGCT`,
 install the Python dependencies described below, set `DEEPSIG_TEST_INFERENCE=true`
 and set `DEEPSIG_TEST_MODEL_PATH` to the absolute path of
-`inst/extdata/dlsig/v1.0` in the checkout. This integration test uses the existing
+`inst/extdata/dlsig/impact/v1.0` in the checkout. This integration test uses the existing
 pre-trained models and requires no patient data or model downloads.
-The platform-separation test also uses the sibling
-`inst/extdata/dlsig/wes/v1.0` models; set `DEEPSIG_TEST_WES_MODEL_PATH` to override
-that location. It compares cached predictions with explicitly selected IMPACT
+The platform-separation test also uses the
+`inst/extdata/dlsig/wes/v1.0` models; set `DEEPSIG_TEST_WES_MODEL_PATH` to the absolute path of
+that directory. It compares cached predictions with explicitly selected IMPACT
 and WES models using the same synthetic catalog.
 
 As an example, the following script will generate outputs for the TCGA-OV samples using `ovary` pre-trained model:
@@ -169,6 +230,8 @@ SBS3     | precision  | 0.9       | 0.92      | 0.90      | 0.85   | 0.62   | ml
 SBS3     | npv        | 0.9       | -1.24     | 0.77      | 1.00   | 0.90   | mlp
 
 The columns **precision**, **recall**, and **npv** show the values attained at the thresholds.
+For torch models (see above), scores are probabilities and **threshold** has the columns `signature`,
+`threshold_precision` and `threshold_npv` instead.
 The column **engine** is informational only: either `mlp` or `cnn`, the flavor of DL engines that was used
 for optimal performance in training. 
 
@@ -262,6 +325,13 @@ DL-based filtering requires [tensorflow](https://tensorflow.org/install) and [pa
 
 
 See the tensorflow install page for further information.
+
+The torch backend instead requires [torch](https://pytorch.org/get-started/locally/) and numpy
+in the Python environment used by `reticulate`:
+
+    $ python3 -m pip install torch numpy
+
+TensorFlow is not needed for it, and the two should not be loaded in the same session (see above).
 
 We currently recommend downloading a source tar.gz file and
 installing **DeepSig** via
