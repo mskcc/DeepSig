@@ -29,6 +29,15 @@ This trinucleotide matrix can be generated using the utility function [maf2cat3]
 MAF files can be generated from VCF files using [vcf2maf](https://github.com/mskcc/vcf2maf). 
 Note: the output from [maf2cat3] needs to be transposed so that rows contain samples.
 
+## Samples below the mutation-count threshold
+
+`DL.call()` retains samples below `min.M` in `score`, `ternary.call`, and
+`exposure`, with their sample IDs and mutation counts and `NA` signature values.
+If every sample is below the threshold, it returns the same five output tables
+without loading Python or running inference. A zero-row catalog returns zero-row
+sample tables. `NA` means not assessed; it is not a negative signature call.
+The selected model's reference signatures and thresholds must still be available.
+
 ## Main caller
 The function
 

@@ -60,3 +60,39 @@ test_that('real WES and IMPACT predictions stay separate in one cache', {
   }
   expect_identical(downloads, c('impact', 'wes'))
 })
+
+test_that('low-count germ-cell inputs keep eligible inference unchanged on both platforms', {
+  skip_if(Sys.getenv('DEEPSIG_TEST_INFERENCE') != 'true',
+          'Set DEEPSIG_TEST_INFERENCE=true to run the TensorFlow integration test')
+  roots <- c(impact = Sys.getenv('DEEPSIG_TEST_MODEL_PATH'),
+             wes = Sys.getenv('DEEPSIG_TEST_WES_MODEL_PATH'))
+  for(platform in names(roots)) {
+    root <- roots[[platform]]
+    expect_true(dir.exists(file.path(root, 'gct')))
+    reference <- read.table(file.path(root, 'gct', 'refsig.txt'), header = TRUE, sep = '\t')
+    eligible <- rbind(sample1 = round(reference[, 1] * 200),
+                      sample2 = round(reference[, 2] * 200))
+    colnames(eligible) <- rownames(reference)
+    catalog <- rbind(low1 = eligible[1, ] * 0, eligible[1, ],
+                     low2 = eligible[1, ] * 0, eligible[2, ])
+    rownames(catalog) <- c('low1', 'sample1', 'low2', 'sample2')
+    catalog['low2', 1] <- 2
+    set.seed(1)
+    expected <- DL.call(eligible, cancer.type = 'SEM', platform = platform,
+                        model.dir = file.path(root, 'gct'), min.M = 3, verbose = 0, progress.bar = FALSE)
+    set.seed(1)
+    actual <- DL.call(catalog, cancer.type = 'SEM', platform = platform,
+                      model.dir = file.path(root, 'gct'), min.M = 3, verbose = 0, progress.bar = FALSE)
+    unassessed <- DL.call(catalog[c('low1', 'low2'), ], cancer.type = 'SEM', platform = platform,
+                          model.dir = file.path(root, 'gct'), min.M = 3, verbose = 0)
+    for(name in c('score', 'ternary.call', 'exposure')) {
+      expect_equal(actual[[name]][rownames(eligible), ], expected[[name]], tolerance = 1e-6)
+      expect_identical(actual[[name]]$sid, rownames(catalog))
+      expect_equal(unassessed[[name]]$M, c(0, 2))
+      expect_true(all(is.na(unassessed[[name]][, -c(1, 2)])))
+      expect_true(all(is.na(actual[[name]][c('low1', 'low2'), -c(1, 2)])))
+    }
+    expect_equal(actual$ref.sig, expected$ref.sig)
+    expect_equal(actual$threshold, expected$threshold)
+  }
+})
