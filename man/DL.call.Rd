@@ -7,7 +7,7 @@
 DL.call(
   catalog,
   cancer.type = "pancancer",
-  model.path = "./.DeepSig",
+  model.path = if (backend == "torch") "./.DeepSig_torch" else "./.DeepSig",
   platform = "impact",
   mode = "catalog",
   verbose = 1,
@@ -29,7 +29,9 @@ in columns}
 \item{cancer.type}{Cancer type}
 
 \item{model.path}{Root directory for managed model caches, separated by platform,
-version and cancer type. If \code{NA}, use a temporary cache.}
+version and cancer type. If \code{NA}, use a temporary cache. The default is
+\code{./.DeepSig}, or \code{./.DeepSig_torch} for the torch backend so that
+downloaded Keras and torch models never share a directory.}
 
 \item{platform}{Types of sequencing data mutation catalog derives from; 
 \code{c('impact', 'wes')}}

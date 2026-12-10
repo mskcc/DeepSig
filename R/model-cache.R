@@ -43,6 +43,12 @@ checkModelCache <- function(directory, request) {
                        error = function(e) NULL)
   if(!is.list(metadata) || !identical(metadata$format, 1L) ||
      !is.list(metadata$request) || !is.list(metadata$files)) invalid()
+  cached <- if(is.null(metadata$request$backend)) 'keras' else metadata$request$backend
+  wanted <- if(is.null(request$backend)) 'keras' else request$backend
+  if(!identical(cached, wanted))
+    stop('Unverified or mismatched model cache: ', directory, '. It holds ', cached,
+         ' model files but the ', wanted, ' backend was requested; use a separate model.path for each backend.',
+         call. = FALSE)
   if(!all(vapply(names(request), function(key) {
     identical(metadata$request[[key]], request[[key]])
   }, logical(1)))) invalid()
@@ -145,7 +151,8 @@ modelCache <- function(model.path, cancer.type, platform, version, verbose,
 #'
 #' @param cancer.type Cancer type; the folder name used by \code{DL.call}
 #'        (e.g. \code{'breast'}, \code{'gct'}).
-#' @param model.path Root of the model cache, as in \code{DL.call}.
+#' @param model.path Root of the model cache, as in \code{DL.call}; by default
+#'        \code{./.DeepSig}, or \code{./.DeepSig_torch} for the torch backend.
 #' @param platform Sequencing platform; \code{'impact'} or \code{'wes'}.
 #' @param version Model version directory name.
 #' @param backend \code{'keras'} or \code{'torch'}. The files are expected in
@@ -160,7 +167,8 @@ modelCache <- function(model.path, cancer.type, platform, version, verbose,
 #' z <- DL.call(catalog, cancer.type = 'breast')
 #' }
 #' @export
-modelRegister <- function(cancer.type, model.path = './.DeepSig', platform = 'impact',
+modelRegister <- function(cancer.type, model.path = if(backend == 'torch') './.DeepSig_torch' else './.DeepSig',
+                          platform = 'impact',
                           version = 'v1.0', backend = 'keras', overwrite = FALSE) {
   if(length(cancer.type) != 1L || !is.character(cancer.type) || is.na(cancer.type))
     stop('cancer.type must be a single cancer type name')

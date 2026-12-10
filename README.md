@@ -165,7 +165,9 @@ by [inst/python/predict.py](https://github.com/mskcc/DeepSig/blob/main/inst/pyth
 or pickled checkpoint is executed.
 
 Notes:
-- Use a separate `model.path` for each backend (a directory registered or cached for one backend is rejected by the other).
+- Use a separate `model.path` for each backend; a directory registered or cached for one backend is rejected by the other
+  with an error naming the backend it holds. The default `model.path` is `./.DeepSig` for Keras and `./.DeepSig_torch`
+  for torch, so downloaded models of the two backends never share a directory. An explicit `model.path` is used as given.
 - TensorFlow and torch cannot be loaded in the same Python process (it can crash), so use one backend per R session.
   `DL.call` stops with an error if the other framework is already loaded.
 - On macOS, torch cannot share an R session with `data.table` (including MAF input through `data.table::fread`);

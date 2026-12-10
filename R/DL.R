@@ -3,7 +3,9 @@
 #'                in columns
 #' @param cancer.type Cancer type
 #' @param model.path Root directory for managed model caches, separated by platform,
-#'          version and cancer type. If \code{NA}, use a temporary cache.
+#'          version and cancer type. If \code{NA}, use a temporary cache. The default is
+#'          \code{./.DeepSig}, or \code{./.DeepSig_torch} for the torch backend so that
+#'          downloaded Keras and torch models never share a directory.
 #' @param platform Types of sequencing data mutation catalog derives from; 
 #'        \code{c('impact', 'wes')}
 #' @param mode Input mode, normally \code{catalog}.
@@ -36,7 +38,7 @@
 #' 
 #' @export
 
-DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig', 
+DL.call <- function(catalog, cancer.type = 'pancancer', model.path = if(backend == 'torch') './.DeepSig_torch' else './.DeepSig', 
                     platform = 'impact', mode = 'catalog', 
                     verbose = 1,  progress.bar = TRUE, 
                     min.M = 1,  min.attr = 1, npv = TRUE, pinE = 'PI',

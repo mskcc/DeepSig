@@ -4,6 +4,7 @@ DeepSig.Rproj
 .RData
 .Ruserdata
 .DeepSig
+.DeepSig_torch
 src/*.o
 src/*.so
 src/*.dll

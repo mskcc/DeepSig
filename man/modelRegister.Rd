@@ -6,7 +6,7 @@
 \usage{
 modelRegister(
   cancer.type,
-  model.path = "./.DeepSig",
+  model.path = if (backend == "torch") "./.DeepSig_torch" else "./.DeepSig",
   platform = "impact",
   version = "v1.0",
   backend = "keras",
@@ -17,7 +17,8 @@ modelRegister(
 \item{cancer.type}{Cancer type; the folder name used by \code{DL.call}
 (e.g. \code{'breast'}, \code{'gct'}).}
 
-\item{model.path}{Root of the model cache, as in \code{DL.call}.}
+\item{model.path}{Root of the model cache, as in \code{DL.call}; by default
+\code{./.DeepSig}, or \code{./.DeepSig_torch} for the torch backend.}
 
 \item{platform}{Sequencing platform; \code{'impact'} or \code{'wes'}.}
 

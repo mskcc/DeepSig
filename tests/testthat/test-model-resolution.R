@@ -139,3 +139,21 @@ test_that('keras and torch backends refuse to share a python process', {
   expect_error(DL.call(test_catalog(), model.dir = keras, verbose = 0),
                'torch is already loaded')
 })
+
+test_that('downloads default to a separate cache per backend', {
+  withr::local_dir(withr::local_tempdir())
+  local_mocked_bindings(modelFetch = function(model.path, ...) write_test_model(model.path, 'torch'),
+                        dataTableLoaded = function() FALSE, pythonModuleLoaded = function(...) FALSE)
+  local_mocked_bindings(
+    import_from_path = function(...) list(predict_scores = function(model, counts) matrix(0.9, nrow(counts), 1)),
+    .package = 'reticulate')
+  DL.call(test_catalog(), cancer.type = 'gct', backend = 'torch', verbose = 0, progress.bar = FALSE)
+  expect_true(dir.exists(file.path('.DeepSig_torch', 'impact', 'v1.0', 'gct')))
+  expect_false(dir.exists(file.path('.DeepSig', 'impact')))
+  local_mocked_bindings(modelFetch = function(model.path, ...) write_test_model(model.path))
+  mock_python_models()
+  DL.call(test_catalog(), cancer.type = 'gct', verbose = 0, progress.bar = FALSE)
+  expect_true(dir.exists(file.path('.DeepSig', 'impact', 'v1.0', 'gct')))
+  expect_error(modelCache('.DeepSig_torch', 'gct', 'impact', 'v1.0', verbose = 0, backend = 'keras'),
+               'holds torch model files')
+})
