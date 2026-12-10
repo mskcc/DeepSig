@@ -18,6 +18,7 @@ DL.call(
   pinE = "PI",
   version = "v1.0",
   model.dir = NULL,
+  backend = "keras",
   ...
 )
 }
@@ -39,7 +40,9 @@ version and cancer type. If \code{NA}, use a temporary cache.}
 
 \item{progress.bar}{Progress bar}
 
-\item{min.M}{Minimum no. of mutations. Samples below this threshold retain their IDs and mutation counts with \code{NA} signature results. If none qualify, return these unassessable results without Python inference.}
+\item{min.M}{Minimum no. of mutations. Samples below this threshold retain their
+IDs and mutation counts with \code{NA} signature results. If none qualify,
+return these unassessable results without Python inference.}
 
 \item{min.attr}{Mininum attribution}
 
@@ -52,6 +55,16 @@ version and cancer type. If \code{NA}, use a temporary cache.}
 
 \item{model.dir}{Explicit directory containing a custom or pre-downloaded model.
 Unlabelled directories are used only when explicitly selected here.}
+
+\item{backend}{Model framework, \code{'keras'} (TensorFlow, default) or
+\code{'torch'} (torch.export MLP models; needs the python \code{torch}
+module available to \code{reticulate}). Use a separate
+\code{model.path} for each backend; only the selected framework is loaded. Torch models use
+\code{thresholds.tsv} (columns \code{signature}, \code{threshold_precision},
+\code{threshold_npv}) and ignore \code{npv}; a score above the precision
+threshold is called \code{P}, below the npv threshold \code{N}, else \code{I}. On macOS the
+torch backend cannot share an R session with \code{data.table}, and
+TensorFlow and torch should not be used in the same R session.}
 
 \item{...}{Other parameters to `modelFetch`}
 }

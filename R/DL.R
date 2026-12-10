@@ -19,6 +19,15 @@
 #' @param version Model version directory on the model server.
 #' @param model.dir Explicit directory containing a custom or pre-downloaded model.
 #'          Unlabelled directories are used only when explicitly selected here.
+#' @param backend Model framework, \code{'keras'} (TensorFlow, default) or
+#'          \code{'torch'} (torch.export MLP models; needs the python \code{torch}
+#'          module available to \code{reticulate}). Use a separate
+#'          \code{model.path} for each backend; only the selected framework is loaded. Torch models use
+#'          \code{thresholds.tsv} (columns \code{signature}, \code{threshold_precision},
+#'          \code{threshold_npv}) and ignore \code{npv}; a score above the precision
+#'          threshold is called \code{P}, below the npv threshold \code{N}, else \code{I}. On macOS the
+#'          torch backend cannot share an R session with \code{data.table}, and
+#'          TensorFlow and torch should not be used in the same R session.
 #' @param ... Other parameters to `modelFetch`
 #' @examples 
 #' data <- read.table(system.file('extdata', 'tcga-brca_catalog.txt',package='DeepSig'))
@@ -31,10 +40,11 @@ DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig
                     platform = 'impact', mode = 'catalog', 
                     verbose = 1,  progress.bar = TRUE, 
                     min.M = 1,  min.attr = 1, npv = TRUE, pinE = 'PI',
-                    version = 'v1.0', model.dir = NULL,
+                    version = 'v1.0', model.dir = NULL, backend = 'keras',
                     ...){
   
   checkModelPlatform(platform)
+  checkModelBackend(backend)
 #  Sys.setenv(TF_USE_LEGACY_KERAS = 1)
   
   if(is.character(catalog))
@@ -51,10 +61,11 @@ DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig
   if(pinE !='P' & pinE!='PI') stop('Invalid pinE')
 
   if(!is.null(model.dir)) {
-    mfile <- explicitModelDirectory(model.dir, platform)
+    mfile <- explicitModelDirectory(model.dir, platform, backend)
   } else {
     if(!cancer.type %in% known.types) cancer.type <- oncoTree(onco = cancer.type)
-    mfile <- modelCache(model.path, cancer.type, platform, version, verbose, ...)
+    mfile <- modelCache(model.path, cancer.type, platform, version, verbose,
+                       backend = backend, ...)
   }
   
   x0 <- catalog
@@ -75,7 +86,9 @@ DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig
   if(!file.exists(frefsig)) stop(paste0(frefsig, ' does not exist'))
   refsig <- read.table(frefsig, header = TRUE, sep = '\t')
       
-  if(npv){
+  if(backend == 'torch'){
+    fthr <- paste(mfile, 'thresholds.tsv', sep = '/')
+  } else if(npv){
     fthr <- paste(mfile, 'threshold_npv.txt', sep = '/')
   } else{
     fthr <- paste(mfile, 'threshold_cut.txt', sep='/')
@@ -100,35 +113,54 @@ DL.call <- function(catalog, cancer.type = 'pancancer', model.path = './.DeepSig
                 ref.sig = refsig, threshold = thr))
   }
 
-  tf <- reticulate::import('tensorflow')
-  pd <- reticulate::import('pandas')
-  np <- reticulate::import('numpy')
+  if(backend == 'keras'){
+    checkBackendConflict('keras')
+    tf <- reticulate::import('tensorflow')
+    pd <- reticulate::import('pandas')
+    np <- reticulate::import('numpy')
+  }
   
   tcall <- matrix('N', nrow = nsamp, ncol = nsig)  # ternary calls
   rownames(tcall) <- sid
   colnames(tcall) <- S
   
   if(verbose > 0) cat('Making ternary DL calls...\n')
-  if(mode=='catalog')
-    xa <- np$array(catalog)
-  else{
-    z <- expos(b)
-    z <- z*tmb(b)
-    xa <- np$array(z)
+  if(backend == 'keras'){
+    if(mode=='catalog')
+      xa <- np$array(catalog)
+    else{
+      z <- expos(b)
+      z <- z*tmb(b)
+      xa <- np$array(z)
+    }
   }
   pr <- matrix(0, nrow = nsamp, ncol = nsig)  # predicted score
   rownames(pr) <- sid
   colnames(pr) <- S
+  if(backend == 'torch')
+    pr[] <- torchScores(paste(mfile, 'model.pt2', sep = '/'), catalog, nsig)
   
   for(s in S){
     if(verbose > 0) cat(paste0(s,'...\n'))
-    fl <- paste0(mfile,'/',s,'.keras')
-    if(!file.exists(fl)) fl <- paste0(mfile, '/',s, '/', s,'.keras')
-    if(!file.exists(fl)) stop(paste0('Trained model for ',s,' cannot be found'))
-    model <- tf$keras.models$load_model(fl)
-    mp <- model$predict(xa, verbose = 0)
-    pr[, s] <- mp
-    if(npv){
+    if(backend == 'keras'){
+      fl <- paste0(mfile,'/',s,'.keras')
+      if(!file.exists(fl)) fl <- paste0(mfile, '/',s, '/', s,'.keras')
+      if(!file.exists(fl)) stop(paste0('Trained model for ',s,' cannot be found'))
+      model <- tf$keras.models$load_model(fl)
+      mp <- model$predict(xa, verbose = 0)
+      pr[, s] <- mp
+    }
+    if(backend == 'torch'){
+      tmp <- thr[thr$signature == s, ]
+      if(NROW(tmp) != 1) {
+        warning('No unique thresholds for ', s, '; all calls are I')
+        tcall[, s] <- 'I'
+      } else{
+        tcall[, s] <- 'I'
+        tcall[pr[, s] < tmp$threshold_npv, s] <- 'N'
+        tcall[pr[, s] > tmp$threshold_precision, s] <- 'P'
+      }
+    } else if(npv){
       tmp <- thr[thr$S==s, c('measure', 'threshold')]
       if(NROW(tmp)!=2) stop('Less/more than 2 cutoff exists in threshold file')
       z1 <- tmp[tmp$measure == 'precision', 'threshold']

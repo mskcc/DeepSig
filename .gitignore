@@ -5,3 +5,5 @@
 src/*.o
 src/*.so
 src/*.dll
+inst/extdata/dlsig/*/*/*/.deepsig-model.json
+inst/extdata/dlsig/impact/v0.9*

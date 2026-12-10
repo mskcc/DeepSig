@@ -1,11 +1,16 @@
-write_test_model <- function(path) {
+write_test_model <- function(path, backend = 'keras') {
   dir.create(path, recursive = TRUE, showWarnings = FALSE)
   signature <- matrix(1 / 96, nrow = 96, ncol = 1,
                       dimnames = list(paste0('context', seq_len(96)), 'SBS5'))
   write.table(signature, file.path(path, 'refsig.txt'), sep = '\t', quote = FALSE)
-  thresholds <- data.frame(S = 'SBS5', measure = c('precision', 'npv'), threshold = c(1, 0))
-  write.table(thresholds, file.path(path, 'threshold_npv.txt'), sep = '\t', row.names = FALSE)
-  file.create(file.path(path, 'SBS5.keras'))
+  if(backend == 'torch') {
+    thresholds <- data.frame(signature = 'SBS5', threshold_precision = 0.8, threshold_npv = 0.3)
+    write.table(thresholds, file.path(path, 'thresholds.tsv'), sep = '\t', row.names = FALSE)
+  } else {
+    thresholds <- data.frame(S = 'SBS5', measure = c('precision', 'npv'), threshold = c(1, 0))
+    write.table(thresholds, file.path(path, 'threshold_npv.txt'), sep = '\t', row.names = FALSE)
+  }
+  file.create(file.path(path, if(backend == 'torch') 'model.pt2' else 'SBS5.keras'))
   invisible(path)
 }
 
